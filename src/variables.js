@@ -1,3 +1,5 @@
+import got, { Options } from 'got'
+
 /**
  * Update the available static and dynamic variable definitions.
  */
@@ -53,6 +55,10 @@ export function updateVariableDefinitions() {
 		variableId: 'activeClipName',
 	})
 	variables.push({
+		name: 'Active clip thumbnail',
+		variableId: 'activeClipThumbnail',
+	})
+	variables.push({
 		name: 'Clip duration',
 		variableId: 'clipDuration',
 	})
@@ -103,6 +109,10 @@ export function updateVariableDefinitions() {
 				name: `Playlist ${pIndex} Clip ${index} duration`,
 				variableId: `clipDuration_${pIndex}_${index}`,
 			})
+			variables.push({
+				name: `Playlist ${pIndex} Clip ${index} thumbnail`,
+				variableId: `clipThumbnail_${pIndex}_${index}`,
+			})
 		})
 	})
 
@@ -132,6 +142,7 @@ export function updateStatusVariables(status) {
 	list['activePlaylistName'] = status.playlist_display_name == undefined ? '-' : status.playlist_display_name
 	list['activeClip'] = status.item_index == undefined ? '-' : status.item_index
 	list['activeClipName'] = status.item_display_name == undefined ? '-' : status.item_display_name
+	list['activeClipThumbnail'] = status.item_index == undefined ? '' : this.getVariableValue(`clipThumbnail_${status.playlist_index}_${status.item_index}`)
 	if (typeof status.playlist_duration === 'number' && !Number.isNaN(status.playlist_duration)) {
 		this.currentPlaylistDuration = status.playlist_duration
 	}
@@ -163,6 +174,7 @@ export function updatePlaylistVariables() {
 		})
 	})
 	this.setVariableValues(list)
+	loadPlaylistThumbnails.call(this)
 }
 
 export function renderTime(seconds) {
@@ -171,4 +183,35 @@ export function renderTime(seconds) {
 	time.setSeconds(s)
 	let timeStr = time.toISOString().substring(11, 19)
 	return timeStr.startsWith('00') ? timeStr.substring(3, 8) : timeStr
+}
+
+/*
+ * Load clip thumbnails for all clips into variables
+ * Async so as not to delay setting all other variables
+ */
+export async function loadPlaylistThumbnails() {
+	this.log('debug', 'Updating playlist thumbnails')
+	const playlists = this.playlists
+	const imageOptions = new Options({
+		prefixUrl: this.gotOptions.prefixUrl,
+		responseType: 'buffer',
+		throwHttpErrors: false,
+	})
+	let list = {}
+	for (const [pIndex, playlist] of this.playlists.entries()) {
+		for (const index of playlist.clips.keys()) {
+			try {
+				list[`clipThumbnail_${pIndex}_${index}`] = ''
+				const response = await got(`playlists/${pIndex}/items/${index}/thumbnail`, undefined, imageOptions)
+				if (response.statusCode === 200 && response.body) {
+					// Set the image in base64 format that Companion expects
+					list[`clipThumbnail_${pIndex}_${index}`] = `data:image/jpeg;base64,${response.body.toString('base64')}`
+				}
+			} catch (error) {
+				this.log('warn', `Failed to fetch thumbnail: ${error.message}`)
+			}
+			if (this.playlists !== playlists) return
+		}
+	}
+	this.setVariableValues(list)
 }

@@ -425,6 +425,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 
 			this.setVariableValues({
 				activeClip: clipInfo.clipIndex,
+				activeClipThumbnail: 	this.getVariableValue(`clipThumbnail_${clipInfo.playlistIndex}_${clipInfo.clipIndex}`) ?? '',
 			})
 		}
 		// Don't set activeClipName here - let processPlaybackTiming handle it
