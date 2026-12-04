@@ -142,7 +142,6 @@ export function updateStatusVariables(status) {
 	list['activePlaylistName'] = status.playlist_display_name == undefined ? '-' : status.playlist_display_name
 	list['activeClip'] = status.item_index == undefined ? '-' : status.item_index
 	list['activeClipName'] = status.item_display_name == undefined ? '-' : status.item_display_name
-	list['activeClipThumbnail'] = status.item_index == undefined ? '' : this.getVariableValue(`clipThumbnail_${status.playlist_index}_${status.item_index}`)
 	if (typeof status.playlist_duration === 'number' && !Number.isNaN(status.playlist_duration)) {
 		this.currentPlaylistDuration = status.playlist_duration
 	}
@@ -153,6 +152,44 @@ export function updateStatusVariables(status) {
 	list['clipElapsed'] = status.item_elapsed == undefined ? '-' : renderTime(status.item_elapsed)
 	list['clipRemaining'] = status.item_remaining == undefined ? '-' : renderTime(status.item_remaining)
 	this.setVariableValues(list)
+	void this.updateActiveClipThumbnail(status.item_unique_id, status)
+}
+
+export async function updateActiveClipThumbnail(itemId, status) {
+	const key =
+		itemId ||
+		(status?.playlist_index != null && status.item_index != null
+			? `${status.playlist_index}:${status.item_index}`
+			: undefined)
+	if (!key) {
+		this.activeThumbnailRequest = undefined
+		if (this.getVariableValue('activeClipThumbnail')) this.setVariableValues({ activeClipThumbnail: '' })
+		return
+	}
+
+	const previous = this.activeThumbnailRequest
+	if (previous?.key === key && Date.now() < previous.retryAt) return
+	const request = { key, retryAt: Infinity }
+	this.activeThumbnailRequest = request
+	if (previous?.key !== key) this.setVariableValues({ activeClipThumbnail: '' })
+
+	let thumbnail
+	try {
+		const playback =
+			status ?? (await got(this.pollCmd, { timeout: { request: 2000 }, retry: { limit: 0 } }, this.gotOptions)).body
+		if (this.activeThumbnailRequest !== request) return
+		const { playlist_index: playlistIndex, item_index: clipIndex, item_unique_id: activeItemId } = playback
+		if ((!itemId || activeItemId === itemId) && playlistIndex != null && clipIndex != null) {
+			// Playback indexes can differ from positions in the playlist item cache.
+			thumbnail = await getClipThumbnail(playlistIndex, clipIndex, thumbnailOptions(this.gotOptions))
+		}
+	} catch (error) {
+		this.log('debug', `Failed to fetch active clip thumbnail: ${error.message}`)
+	}
+
+	if (this.activeThumbnailRequest !== request) return
+	if (thumbnail) this.setVariableValues({ activeClipThumbnail: thumbnail })
+	else request.retryAt = Date.now() + 5000
 }
 
 /**
@@ -192,21 +229,14 @@ export function renderTime(seconds) {
 export async function loadPlaylistThumbnails() {
 	this.log('debug', 'Updating playlist thumbnails')
 	const playlists = this.playlists
-	const imageOptions = new Options({
-		prefixUrl: this.gotOptions.prefixUrl,
-		responseType: 'buffer',
-		throwHttpErrors: false,
-	})
-	let list = {}
-	for (const [pIndex, playlist] of this.playlists.entries()) {
-		for (const index of playlist.clips.keys()) {
+	const imageOptions = thumbnailOptions(this.gotOptions)
+	const list = {}
+	for (const [pIndex, playlist] of playlists.entries()) {
+		for (const [index, clip] of playlist.clips.entries()) {
+			const variableId = `clipThumbnail_${pIndex}_${index}`
+			list[variableId] = ''
 			try {
-				list[`clipThumbnail_${pIndex}_${index}`] = ''
-				const response = await got(`playlists/${pIndex}/items/${index}/thumbnail`, undefined, imageOptions)
-				if (response.statusCode === 200 && response.body) {
-					// Set the image in base64 format that Companion expects
-					list[`clipThumbnail_${pIndex}_${index}`] = `data:image/jpeg;base64,${response.body.toString('base64')}`
-				}
+				list[variableId] = await getClipThumbnail(playlist.id, clip.unique_id || index, imageOptions)
 			} catch (error) {
 				this.log('warn', `Failed to fetch thumbnail: ${error.message}`)
 			}
@@ -214,4 +244,22 @@ export async function loadPlaylistThumbnails() {
 		}
 	}
 	this.setVariableValues(list)
+}
+
+function thumbnailOptions(options) {
+	return new Options({
+		prefixUrl: options.prefixUrl,
+		responseType: 'buffer',
+		throwHttpErrors: false,
+		timeout: { request: 3000 },
+		retry: { limit: 0 },
+	})
+}
+
+async function getClipThumbnail(playlist, item, options) {
+	const path = `playlists/${encodeURIComponent(playlist)}/items/${encodeURIComponent(item)}/thumbnail`
+	const response = await got(path, undefined, options)
+	return response.statusCode === 200 && response.body.length > 0
+		? `data:image/jpeg;base64,${response.body.toString('base64')}`
+		: ''
 }

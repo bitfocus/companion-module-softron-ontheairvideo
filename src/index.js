@@ -4,6 +4,7 @@ import { getPresets } from './presets.js'
 import {
 	updateVariableDefinitions,
 	updateStatusVariables,
+	updateActiveClipThumbnail,
 	updatePlaylistVariables,
 	updateInfoVariables,
 	renderTime,
@@ -32,6 +33,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 		this.getActions = getActions.bind(this)
 		this.updateVariableDefinitions = updateVariableDefinitions.bind(this)
 		this.updateStatusVariables = updateStatusVariables.bind(this)
+		this.updateActiveClipThumbnail = updateActiveClipThumbnail.bind(this)
 		this.updatePlaylistVariables = updatePlaylistVariables.bind(this)
 		this.updateInfoVariables = updateInfoVariables.bind(this)
 
@@ -249,6 +251,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 	 * @private
 	 */
 	closeWebSocket() {
+		this.activeThumbnailRequest = undefined
 		if (this.wsReconnectTimer) {
 			clearTimeout(this.wsReconnectTimer)
 			this.wsReconnectTimer = null
@@ -373,6 +376,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 
 		// Calculate playlist timing
 		const itemId = event.item_unique_id
+		if (itemId) void this.updateActiveClipThumbnail(itemId)
 		const clipInfo = this.clipIdMap.get(itemId)
 		const start = clipInfo?.relativeStartTime
 		let elapsedBase = Number.isFinite(start) && start >= 0 ? start : this.playlistElapsedBase
@@ -466,9 +470,9 @@ class OnTheAirVideoInstance extends InstanceBase {
 
 			this.setVariableValues({
 				activeClip: clipInfo.clipIndex,
-				activeClipThumbnail: 	this.getVariableValue(`clipThumbnail_${clipInfo.playlistIndex}_${clipInfo.clipIndex}`) ?? '',
 			})
 		}
+		void this.updateActiveClipThumbnail(event.item_unique_id)
 		// Don't set activeClipName here - let processPlaybackTiming handle it
 		// since that event has item_display_name (the human-readable name)
 
