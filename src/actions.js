@@ -295,13 +295,20 @@ export function getActions() {
 			},
 		],
 		callback: async (event) => {
-			const status = (this.playing.playback_status || this.playing.item_playback_status || '').toLowerCase()
-			if (status === 'playing' || status === 'paused') {
-				const mode = status === 'playing' ? 'play' : 'pause'
-				const time = this.playing.item_duration - event.options.tMinus
-				const cmd = `playlists/${this.playing.playlist_index}/items/${this.playing.item_index}/${mode}?position_relative_seconds=${time}`
-				await this.sendGetRequest(cmd)
-			}
+			const playback = await this.getPlaybackStatus()
+			if (!playback) return
+
+			const { playlist_index: playlist, item_index: clip, item_duration: duration } = playback
+			const status = (playback.playback_status || playback.item_playback_status || '').toLowerCase()
+			if (status !== 'playing' && status !== 'paused' && status !== 'pause') return
+			if (!Number.isInteger(playlist) || playlist < 0 || !Number.isInteger(clip) || clip < 0) return
+			if (!Number.isFinite(duration) || event.options.tMinus == null) return
+
+			const position = duration - event.options.tMinus
+			if (!Number.isFinite(position)) return
+			const mode = status === 'playing' ? 'play' : 'pause'
+			const cmd = `playlists/${playlist}/items/${clip}/${mode}?position_relative_seconds=${Math.max(0, position)}`
+			await this.sendGetRequest(cmd)
 		},
 	}
 	actions['updatePlaylists'] = {

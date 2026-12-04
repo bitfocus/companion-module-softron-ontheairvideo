@@ -687,6 +687,20 @@ class OnTheAirVideoInstance extends InstanceBase {
 		this.sendGetRequest('playback/cg_projects')
 	}
 
+	async getPlaybackStatus() {
+		try {
+			const { statusCode, body } = await got(
+				this.pollCmd,
+				{ timeout: { request: 2000 }, retry: { limit: 0 } },
+				this.gotOptions,
+			)
+			if (statusCode === 200) return body
+			this.log('warn', `Could not get playback status: HTTP ${statusCode}`)
+		} catch (error) {
+			this.log('warn', `Could not get playback status: ${error.message}`)
+		}
+	}
+
 	/**
 	 * Send a REST GET request to the player and handle errorcodes
 	 * @param  {} cmd
