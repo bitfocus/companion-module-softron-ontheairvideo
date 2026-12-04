@@ -592,19 +592,14 @@ class OnTheAirVideoInstance extends InstanceBase {
 		}
 		this.playlistElapsedBase = sum
 
-		const fromClips = playlist.clips.reduce((acc, clip) => acc + this.clipSeconds(clip), 0)
-		const fromPlaying =
-			typeof this.playing.playlist_duration === 'number' && !Number.isNaN(this.playing.playlist_duration)
-				? this.playing.playlist_duration
-				: 0
-		if (fromClips > 0) {
-			this.currentPlaylistDuration = fromClips
-		} else if (fromPlaying > 0) {
-			this.currentPlaylistDuration = fromPlaying
-		} else if (playlist.clips.length === 0) {
-			// Staggered /items loads: another playlist's items may have triggered this; do not force 0
-		} else {
-			this.currentPlaylistDuration = 0
+		// The player can report a shorter playlist than the sum of the cached clips.
+		const playbackDuration =
+			this.playing.playlist_unique_id === playlist.id ? this.playing.playlist_duration : undefined
+		const reportedDuration = Number.isFinite(playbackDuration) ? playbackDuration : playlist.duration
+		if (Number.isFinite(reportedDuration)) {
+			this.currentPlaylistDuration = reportedDuration
+		} else if (playlist.clips.length > 0) {
+			this.currentPlaylistDuration = playlist.clips.reduce((total, clip) => total + this.clipSeconds(clip), 0)
 		}
 
 		// Update playlist duration variable
@@ -804,7 +799,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 			this.playlists = []
 			this.pendingItemsCount = Array.isArray(data) ? data.length : 0
 			for (const item of data) {
-				this.playlists.push({ id: item.unique_id, label: item.name, clips: [] })
+				this.playlists.push({ id: item.unique_id, label: item.name, duration: item.duration, clips: [] })
 				this.sendGetRequest('playlists/' + item.unique_id + '/items')
 			}
 			if (this.pendingItemsCount === 0) {
