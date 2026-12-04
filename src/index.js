@@ -65,6 +65,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 		this.currentClipIndex = -1
 		this.playlistElapsedBase = 0 // Sum of previous clips' durations
 		this.currentPlaylistDuration = 0
+		this.uncachedPlaylistTiming = undefined
 
 		// Throttling for timing updates
 		this.lastTimingUpdate = 0
@@ -363,7 +364,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 		}
 
 		// Total duration: clip cache can be 0 while /items are still loading or if the API omits per-clip duration
-		const playlistTotal =
+		let playlistTotal =
 			this.currentPlaylistDuration > 0
 				? this.currentPlaylistDuration
 				: typeof this.playing.playlist_duration === 'number' && !Number.isNaN(this.playing.playlist_duration)
@@ -371,10 +372,24 @@ class OnTheAirVideoInstance extends InstanceBase {
 					: 0
 
 		// Calculate playlist timing
-		const playlistElapsed = this.playlistElapsedBase + (event.item_elapsed_time || 0)
-		const playlistRemaining = playlistTotal - playlistElapsed
-		this.playing.playlist_elapsed = playlistElapsed
-		this.playing.playlist_remaining = playlistRemaining
+		const itemId = event.item_unique_id
+		const clipInfo = this.clipIdMap.get(itemId)
+		const start = clipInfo?.relativeStartTime
+		let elapsedBase = Number.isFinite(start) && start >= 0 ? start : this.playlistElapsedBase
+		if (this.uncachedPlaylistTiming?.itemId !== itemId) this.uncachedPlaylistTiming = undefined
+		if (itemId && !clipInfo) {
+			// The on-air clip can be absent from the playlist items.
+			if (!this.uncachedPlaylistTiming) {
+				this.uncachedPlaylistTiming = { itemId, retryAt: 0 }
+			}
+			const timing = this.uncachedPlaylistTiming
+			if (timing.elapsedBase == null && now >= timing.retryAt) {
+				timing.retryAt = Infinity
+				void this.refreshUncachedPlaylistTiming(timing)
+			}
+			elapsedBase = timing.elapsedBase
+			playlistTotal = timing.duration ?? playlistTotal
+		}
 
 		// Update variables
 		const list = {}
@@ -383,8 +398,14 @@ class OnTheAirVideoInstance extends InstanceBase {
 		list['clipRemaining'] = event.item_remaining_time != null ? renderTime(event.item_remaining_time) : '-'
 		list['activeClipName'] = event.item_display_name || '-'
 		list['playlistDuration'] = renderTime(playlistTotal)
-		list['playlistElapsed'] = playlistElapsed >= 0 ? renderTime(playlistElapsed) : '-'
-		list['playlistRemaining'] = playlistRemaining >= 0 ? renderTime(playlistRemaining) : '-'
+		if (elapsedBase != null) {
+			const playlistElapsed = elapsedBase + (event.item_elapsed_time || 0)
+			const playlistRemaining = playlistTotal - playlistElapsed
+			this.playing.playlist_elapsed = playlistElapsed
+			this.playing.playlist_remaining = playlistRemaining
+			list['playlistElapsed'] = playlistElapsed >= 0 ? renderTime(playlistElapsed) : '-'
+			list['playlistRemaining'] = playlistRemaining >= 0 ? renderTime(playlistRemaining) : '-'
+		}
 
 		// Next live info
 		list['nextLiveName'] = event.next_live_display_name || '-'
@@ -393,6 +414,26 @@ class OnTheAirVideoInstance extends InstanceBase {
 
 		this.setVariableValues(list)
 		this.checkFeedbacks('playbackStatus', 'clipActive', 'clipStatus', 'timeRemaining')
+	}
+
+	async refreshUncachedPlaylistTiming(timing) {
+		try {
+			const { statusCode, body } = await got(
+				this.pollCmd,
+				{ timeout: { request: 2000 }, retry: { limit: 0 } },
+				this.gotOptions,
+			)
+			if (statusCode === 200 && body.item_unique_id === timing.itemId) {
+				if (Number.isFinite(body.playlist_elapsed) && Number.isFinite(body.item_elapsed)) {
+					timing.elapsedBase = body.playlist_elapsed - body.item_elapsed
+				}
+				if (Number.isFinite(body.playlist_duration)) timing.duration = body.playlist_duration
+			}
+		} catch (error) {
+			this.log('debug', `Could not refresh playlist timing: ${error.message}`)
+		} finally {
+			timing.retryAt = Date.now() + 1000
+		}
 	}
 
 	/**
@@ -585,6 +626,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 							clipIndex: cIndex,
 							name: clip.name,
 							duration: this.clipSeconds(clip),
+							relativeStartTime: clip.relative_start_time,
 						})
 					}
 				})
