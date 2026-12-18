@@ -278,7 +278,7 @@ export function getActions() {
 			if (playlist == '') {
 				cmd = `playback/skip_previous`
 			} else {
-				cmd = `playlists/${playlist}/previous`
+				cmd = `playlists/${playlist}/skip_previous`
 			}
 			await this.sendGetRequest(cmd)
 		},
