@@ -28,7 +28,7 @@ Allows you to connect and control OnTheAir Video available from Softron Media Se
 
 ### Supported button variables
 
-- Playback status
+- Playback status ("Hold First Frame" is a cued clip)
 - Active clip index
 - Active clip name
 - Clip duration

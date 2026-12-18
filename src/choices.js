@@ -2,7 +2,8 @@ export const CHOICES_PLAYBACKSTATUS = [
 	{ id: 'Playing', label: 'Playing' },
 	{ id: 'Paused', label: 'Paused' },
 	{ id: 'Stopped', label: 'Stopped' },
-	{ id: 'Hold First Frame', label: 'Hold First Frame' },
+	{ id: 'Hold First Frame', label: 'Hold First Frame (cued)' },
+	{ id: 'Hold Last Frame', label: 'Hold Last Frame' },
 ]
 
 export const CHOICES_POSITIONTYPE = [
