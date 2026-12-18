@@ -100,6 +100,12 @@ export function updateVariableDefinitions() {
 			name: `Playlist ${pIndex}`,
 			variableId: `playlist_${pIndex}`,
 		})
+		for (const setting of ['cue', 'loop', 'chain']) {
+			variables.push({
+				name: `Playlist ${pIndex} ${setting}`,
+				variableId: `playlist_${pIndex}_${setting}`,
+			})
+		}
 		playlist.clips.forEach((_clip, index) => {
 			variables.push({
 				name: `Playlist ${pIndex} Clip ${index}`,
@@ -201,6 +207,7 @@ export function updatePlaylistVariables() {
 	this.playlists.forEach((playlist, pIndex) => {
 		this.log('debug', `Updating variables for playlist ${pIndex}: ${playlist.id}`)
 		list[`playlist_${pIndex}`] = playlist.label
+		for (const setting of ['cue', 'loop', 'chain']) list[`playlist_${pIndex}_${setting}`] = playlist[setting]
 		//	this.setVariable(`playlist_${pIndex}`, playlist.label)
 		playlist.clips.forEach((clip, index) => {
 			const sec = this.clipSeconds(clip)
@@ -211,6 +218,7 @@ export function updatePlaylistVariables() {
 		})
 	})
 	this.setVariableValues(list)
+	this.checkFeedbacks('playlistCue')
 	loadPlaylistThumbnails.call(this)
 }
 
