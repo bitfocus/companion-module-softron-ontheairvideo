@@ -53,6 +53,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 		this.wsReconnectTimer = null
 		this.wsReconnectAttempts = 0
 		this.wsReconnectInterval = 5000 // 5 seconds base
+		this.playbackRefreshTimer = null
 
 		// CG state tracking
 		this.cgState = {} // Maps projectUniqueID -> {status, elapsed_time, duration}
@@ -252,6 +253,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 	 */
 	closeWebSocket() {
 		this.activeThumbnailRequest = undefined
+		clearTimeout(this.playbackRefreshTimer)
 		if (this.wsReconnectTimer) {
 			clearTimeout(this.wsReconnectTimer)
 			this.wsReconnectTimer = null
@@ -480,6 +482,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 		this.calculatePlaylistElapsedBase()
 
 		this.checkFeedbacks()
+		this.schedulePlaybackRefresh()
 	}
 
 	/**
@@ -487,6 +490,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 	 * @param {Object} event
 	 */
 	processPlaybackStatusChanged(event) {
+		this.log('debug', `Playback status event: ${JSON.stringify(event)}`)
 		this.playing.playback_status = event.playback_status
 
 		this.setVariableValues({
@@ -494,6 +498,18 @@ class OnTheAirVideoInstance extends InstanceBase {
 		})
 
 		this.checkFeedbacks()
+		this.schedulePlaybackRefresh()
+	}
+
+	/**
+	 * Read /playback/playing again when the status is stable
+	 */
+	schedulePlaybackRefresh() {
+		clearTimeout(this.playbackRefreshTimer)
+		this.playbackRefreshTimer = setTimeout(async () => {
+			const body = await this.getPlaybackStatus()
+			if (body) this.processData200('/playback/playing', body)
+		}, 500)
 	}
 
 	/**
@@ -791,6 +807,8 @@ class OnTheAirVideoInstance extends InstanceBase {
 	 */
 	processData200(cmd, data) {
 		if (cmd == '/playback/playing') {
+			// REST can report "Playing" for a cued clip
+			if (data.item_playback_status === 'hold_first_frame') data.playback_status = 'Hold First Frame'
 			this.playing = data
 			this.updateStatusVariables(data)
 			this.checkFeedbacks()
