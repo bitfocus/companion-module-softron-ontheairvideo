@@ -24,6 +24,7 @@ Allows you to connect and control OnTheAir Video available from Softron Media Se
 - Active clip
 - Active clip, with status
 - Time remaining
+- Playlist cue mode
 - Thumbnail display
 
 ### Supported button variables
@@ -36,6 +37,7 @@ Allows you to connect and control OnTheAir Video available from Softron Media Se
 - Clip time remaining
 - For each playlist:
 - Playlist name
+- Cue, loop and chain settings (`playlist_<n>_cue`, `_loop`, `_chain`)
 - Clip names for each clip
 - Playlist duration
 - Playlist time elapsed

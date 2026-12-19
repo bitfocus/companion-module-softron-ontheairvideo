@@ -229,7 +229,8 @@ class OnTheAirVideoInstance extends InstanceBase {
 				try {
 					const message = JSON.parse(data.toString())
 					if (message.event === 'playlist_changed') {
-						this.log('debug', 'Playlist change detected via WebSocket, refreshing playlists')
+						const { cue, loop, chain } = message.settings ?? {}
+						this.log('debug', `Playlist change detected via WebSocket (cue ${cue}, loop ${loop}, chain ${chain})`)
 						this.getPlaylists()
 					}
 				} catch {
@@ -662,7 +663,7 @@ class OnTheAirVideoInstance extends InstanceBase {
 	 * Build an array of active playlists and their contained clips
 	 */
 	getPlaylists() {
-		this.playlists = []
+		// Keep the old list until the new one arrives (no feedback flicker)
 		this.pendingItemsCount = 0
 		this.sendGetRequest('playlists')
 	}
@@ -799,7 +800,8 @@ class OnTheAirVideoInstance extends InstanceBase {
 			this.playlists = []
 			this.pendingItemsCount = Array.isArray(data) ? data.length : 0
 			for (const item of data) {
-				this.playlists.push({ id: item.unique_id, label: item.name, duration: item.duration, clips: [] })
+				const { unique_id: id, name: label, duration, cue, loop, chain } = item
+				this.playlists.push({ id, label, duration, cue, loop, chain, clips: [] })
 				this.sendGetRequest('playlists/' + item.unique_id + '/items')
 			}
 			if (this.pendingItemsCount === 0) {

@@ -116,6 +116,27 @@ export function initFeedbacks() {
 		},
 	}
 
+	feedbacks.playlistCue = {
+		name: 'Playlist cue mode',
+		type: 'boolean',
+		description: 'Set feedback when "Cue" is on for a specific playlist',
+		options: [
+			{
+				type: 'textinput',
+				label: 'Playlist',
+				id: 'playlist',
+				tooltip: 'Enter an index (zero based) or name of a playlist',
+				default: '0',
+				regex: Regex.SOMETHING,
+			},
+		],
+		defaultStyle: styleActive,
+		callback: ({ options }) => {
+			const playlist = this.playlists.find((p, index) => options.playlist == index || options.playlist == p.label)
+			return playlist?.cue === true
+		},
+	}
+
 	feedbacks.timeRemaining = {
 		name: 'Time remaining',
 		type: 'boolean',
